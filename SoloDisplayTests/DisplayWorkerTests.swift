@@ -144,11 +144,31 @@ struct DisplayWorkerTests {
         catalog: qhd
       )
     }
-    // Native is never sharpened, whatever was asked.
+    // At native size the worker needs a matching 2x mode too.
     #expect(throws: DisplayWorkerError.refused) {
       try DisplayWorker.resolve(
         request(2560, 1440, scale: 2), current: mode(2560, 1440, 1), native: qhdNative,
         catalog: qhd
+      )
+    }
+  }
+
+  @Test func aHiddenNativeTwinCanBeAppliedAndRestored() throws {
+    let plain = mode(2560, 1440, 1, 60)
+    let twin = mode(2560, 1440, 2, 60)
+    let catalog = qhd + [plain, twin]
+
+    #expect(try DisplayWorker.resolve(
+      request(2560, 1440, scale: 2, rate: 60), current: plain, native: qhdNative,
+      catalog: catalog, listed: [plain]
+    ) == twin)
+    #expect(try DisplayWorker.resolve(
+      request(2560, 1440, scale: 1, rate: 60), current: twin, native: qhdNative, catalog: catalog
+    ) == plain)
+    #expect(throws: DisplayWorkerError.refused) {
+      try DisplayWorker.resolve(
+        request(2560, 1440, scale: 2, rate: 60), current: plain, native: qhdNative,
+        catalog: catalog, listed: [plain, twin]
       )
     }
   }

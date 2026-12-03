@@ -41,14 +41,13 @@ public struct DisplayModeSummary: Codable, Equatable, Sendable {
   }
 }
 
-/// Sharp Text's rule: below native resolution, a monitor should render at 2x, the way macOS
-/// already treats 4K panels. At native it is left alone. The logical size never changes, so a
-/// switch moves nothing on screen; only the rendering gets sharper.
+/// Sharp Text uses a matching 2x mode at or below native resolution when one exists.
+/// A switch changes the rendering scale at the same logical size and refresh rate.
 public enum SharpText {
   public enum Verdict: Codable, Equatable, Sendable {
     /// Already rendering at 2x.
     case alreadySharp
-    /// Native resolution is as sharp as this panel gets.
+    /// Native or larger, with no eligible switch.
     case atNative
     /// The panel's native size could not be told apart from the modes on offer.
     case unknownNative
@@ -82,27 +81,28 @@ public enum SharpText {
     guard let native else { return .unknownNative }
     guard candidate(current, native: native) else { return .atNative }
     guard let twin = twin(of: current.size, refreshRate: current.refreshRate, in: catalog)
-    else { return .noTwin }
+    else { return current.size == native ? .atNative : .noTwin }
     return .wouldSwitch(to: twin)
   }
 
-  /// A plain mode below native: worth looking for a 2x twin. Decidable from the public catalog
-  /// alone, which hides most twins, so it is a reason to look rather than a promise.
+  /// A plain mode at or below native is eligible for a lookup in the private mode catalog.
   public static func candidate(_ current: DisplayModeSummary, native: ModeSize?) -> Bool {
     guard current.scale == 1, let native else { return false }
-    return below(current.size, native)
+    return current.width <= native.width && current.height <= native.height
   }
 
-  /// Every size below native that has both a plain and a 2x mode at this refresh rate, largest
-  /// first. These are the sizes Sharp Text could make sharp on this monitor.
+  /// Every size at or below native that has both a plain and a 2x mode at this refresh rate,
+  /// largest first.
   public static func sizes(
     catalog: [DisplayModeSummary], native: ModeSize, refreshRate: Int
   ) -> [ModeSize] {
     let plain = Set(
-      catalog.filter { $0.scale == 1 && $0.usable && $0.refreshRate == refreshRate }.map(\.size)
+      catalog.filter {
+        $0.usable && $0.refreshRate == refreshRate && candidate($0, native: native)
+      }.map(\.size)
     )
     return plain
-      .filter { below($0, native) && twin(of: $0, refreshRate: refreshRate, in: catalog) != nil }
+      .filter { twin(of: $0, refreshRate: refreshRate, in: catalog) != nil }
       .sorted { $0.area > $1.area }
   }
 
@@ -112,9 +112,5 @@ public enum SharpText {
     catalog.first {
       $0.usable && $0.scale == 2 && $0.size == size && $0.refreshRate == refreshRate
     }
-  }
-
-  private static func below(_ size: ModeSize, _ native: ModeSize) -> Bool {
-    size.width <= native.width && size.height <= native.height && size != native
   }
 }

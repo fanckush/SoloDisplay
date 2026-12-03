@@ -3,9 +3,8 @@ import CoreGraphics
 import SoloDisplayCore
 import SoloDisplayPlatform
 
-/// Keeps text sharp on monitors macOS leaves blurry. Below native resolution it moves a monitor
-/// to the hidden 2x mode at the same size and refresh rate, the way macOS already treats 4K
-/// panels. Nothing on screen changes size; only the rendering does.
+/// Keeps text sharp on monitors macOS leaves blurry. At or below native resolution it can
+/// move a monitor to a hidden 2x mode at the same size and refresh rate.
 ///
 /// This process only decides from public readings that a monitor is worth a look. The worker
 /// reads the private mode list, decides again, switches, and reads the result back.
