@@ -14,7 +14,7 @@ public struct DisplayModeReport: Codable, Sendable {
   /// Nil when the private list could not be read on this Mac.
   public var privateModes: Int?
   public var verdict: SharpText.Verdict?
-  /// Sizes below native with both a plain and a 2x mode at the current refresh rate.
+  /// Sizes at or below native with both a plain and a 2x mode at the current refresh rate.
   public var sharpSizes: [ModeSize]
 }
 

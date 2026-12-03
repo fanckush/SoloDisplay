@@ -237,7 +237,7 @@ nonisolated enum DisplayWorker {
     let deadline = ProcessInfo.processInfo.systemUptime + 3
     while ProcessInfo.processInfo.systemUptime < deadline {
       if let now = DisplayModeCatalog.current(id), now.size == mode.size,
-         now.scale == mode.scale {
+         now.scale == mode.scale, now.refreshRate == mode.refreshRate {
         return
       }
       usleep(100_000)

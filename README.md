@@ -55,8 +55,9 @@ point at your monitor to adjust it, or at the laptop screen to adjust that. Work
 that support DDC and needs Accessibility permission.
 
 **Sharp Text**
-macOS only uses HiDPI on 4K monitors, so a 1440p monitor running at 1080p gets blurry text. Sharp
-Text turns on HiDPI for any monitor, so text stays crisp at the resolution you picked.
+Sharp Text uses a matching hidden HiDPI mode when available, including at the monitor's native
+resolution. It keeps the selected desktop size and refresh rate. With **Launch at Login** enabled,
+SoloDisplay reapplies Sharp Text when you sign in.
 
 **Input Detection (Experimental)**
 It detects monitor input changes and internally turns off a monitor showing another computer.

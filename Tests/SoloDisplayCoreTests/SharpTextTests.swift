@@ -22,9 +22,23 @@ private let qhdNative = ModeSize(width: 2560, height: 1440)
   #expect(slow == .wouldSwitch(to: mode(1920, 1080, 2, 60)))
 }
 
-@Test func nativeIsLeftAlone() {
-  #expect(SharpText.verdict(current: mode(2560, 1440, 1), native: qhdNative, catalog: qhd)
-    == .atNative)
+@Test func nativeWithoutAMatchingTwinIsLeftAlone() {
+  let slowerTwin = mode(2560, 1440, 2, 60)
+  #expect(SharpText.verdict(
+    current: mode(2560, 1440, 1), native: qhdNative, catalog: qhd + [slowerTwin]
+  ) == .atNative)
+  #expect(!SharpText.sizes(catalog: qhd + [slowerTwin], native: qhdNative, refreshRate: 165)
+    .contains(qhdNative))
+}
+
+@Test func nativeWithAMatchingTwinCanBeSharpened() {
+  let plain = mode(3440, 1440, 1, 100)
+  let twin = mode(3440, 1440, 2, 100)
+  let catalog = [plain, twin]
+
+  #expect(SharpText.verdict(current: plain, native: plain.size, catalog: catalog)
+    == .wouldSwitch(to: twin))
+  #expect(SharpText.sizes(catalog: catalog, native: plain.size, refreshRate: 100) == [plain.size])
 }
 
 @Test func aSharpModeIsLeftAlone() {
@@ -85,9 +99,9 @@ private let qhdNative = ModeSize(width: 2560, height: 1440)
   ])
 }
 
-@Test func onlyAPlainModeBelowNativeIsACandidate() {
+@Test func onlyAPlainModeAtOrBelowNativeIsACandidate() {
   #expect(SharpText.candidate(mode(1920, 1080, 1), native: qhdNative))
-  #expect(!SharpText.candidate(mode(2560, 1440, 1), native: qhdNative))
+  #expect(SharpText.candidate(mode(2560, 1440, 1), native: qhdNative))
   #expect(!SharpText.candidate(mode(1920, 1080, 2), native: qhdNative))
   #expect(!SharpText.candidate(mode(1920, 1080, 1), native: nil))
   // Wider than the panel in one direction is not below it.
