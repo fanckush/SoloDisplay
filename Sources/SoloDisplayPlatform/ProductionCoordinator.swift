@@ -188,6 +188,9 @@ public final class ProductionCoordinator {
   /// to answer it, so another follows.
   private var observeAgain = false
   private var scheduledObservations: Set<Instant> = []
+  /// Instants that already have a wake timer. The controller names its deadlines again on every
+  /// event, so without this each tick would add another timer for the same instant.
+  private var scheduledWakes: Set<Instant> = []
   private var lifecycle: Power = .unknown
   private var lastDiagnosticEnvironment: OperationalEnvironment?
   private var lastDiagnosticInputs: LoggedInputs?
@@ -398,7 +401,7 @@ public final class ProductionCoordinator {
     case let .updateGuardian(targets):
       guardian?.update(targets: targets)
     case let .wakeAt(instant):
-      scheduler.after(Double(max(instant - now, 0)) / 1000) { [weak self] in self?.send(.tick) }
+      scheduleWake(at: instant, from: now)
     case let .savePreferences(mode):
       let preferences = preferences
       storageLane.run {
@@ -630,6 +633,15 @@ public final class ProductionCoordinator {
     scheduler.after(Double(instant - now) / 1000) { [weak self] in
       self?.scheduledObservations.remove(instant)
       self?.observe()
+    }
+  }
+
+  /// Repeated requests for the same instant share one timer.
+  private func scheduleWake(at instant: Instant, from now: Instant) {
+    guard scheduledWakes.insert(instant).inserted else { return }
+    scheduler.after(Double(max(instant - now, 0)) / 1000) { [weak self] in
+      self?.scheduledWakes.remove(instant)
+      self?.send(.tick)
     }
   }
 }

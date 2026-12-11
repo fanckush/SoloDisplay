@@ -240,6 +240,15 @@ private final class DeferredInputLane: SerialLane {
     }
   }
 
+  /// Fires every wake still due, whatever its delay.
+  func fireAll() {
+    let firing = due
+    due.removeAll()
+    for wake in firing {
+      wake.fire()
+    }
+  }
+
   private var repeating: (@MainActor () -> Void)?
 
   func startRepeating(_: Double, _ fire: @escaping @MainActor () -> Void) {
@@ -639,6 +648,34 @@ struct InputSourceCoordinatorTests {
     #expect(logged.count == 1)
     #expect(logged.first?.reason == .timedOut)
     #expect(logged.first?.inputs == nil)
+  }
+
+  /// The controller names its next deadline again on every event, and the coordinator ticks
+  /// twice a second. One timer per deadline keeps the run loop from piling them up for days.
+  @Test func aDeadlineNamedOnEveryTickGetsOneTimer() {
+    let harness = Harness(asksMonitors: true)
+    harness.inputSources.showing(.thisMac)
+    harness.turnOff()
+    let due = harness.state.inputSourcesDueAt
+    let before = harness.scheduler.wakes.count
+    for instant in stride(from: 2200, to: 8000, by: 500) {
+      harness.clock.set(Instant(instant))
+      harness.coordinator.send(.tick)
+    }
+    #expect(harness.state.inputSourcesDueAt == due)
+    #expect(harness.scheduler.wakes.count <= before + 1)
+  }
+
+  /// Once its timer has fired, the same instant may be asked for again.
+  @Test func aDeadlineCanBeWokenForAgainAfterItsTimerFired() {
+    let harness = Harness()
+    harness.clock.set(0)
+    harness.coordinator.send(.waking)
+    let first = harness.scheduler.wakes
+    #expect(!first.isEmpty)
+    harness.scheduler.fireAll()
+    harness.coordinator.send(.waking)
+    #expect(harness.scheduler.wakes.count > first.count)
   }
 
   @Test func withNoMonitorsToAskNothingChanges() {
