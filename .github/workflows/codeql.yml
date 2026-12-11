@@ -1,16 +1,16 @@
 name: CodeQL
 
+# Weekly rather than on every push and pull request: a run takes 10 to 20 minutes, and the Swift
+# queries look for web, database and crypto flaws this app has little of. Run it by hand before
+# a change that adds such code.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   schedule:
     - cron: "27 4 * * 1"
+  workflow_dispatch:
 
 concurrency:
-  group: codeql-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  group: codeql
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -28,7 +28,21 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: swift
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v4
+          build-mode: manual
+      # Autobuild only ran swift build, which leaves out the app target. The app build compiles
+      # the package's libraries as well; swift build adds solodisplay-lab.
+      - name: Build
+        run: |
+          set -o pipefail
+          swift build --disable-index-store
+          xcodebuild \
+            -project SoloDisplay.xcodeproj \
+            -scheme SoloDisplay \
+            -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            build | xcbeautify
+        shell: bash
       - name: Analyze
         uses: github/codeql-action/analyze@v4

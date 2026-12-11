@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: read # reads the CI result of the commit being released
   contents: write
   id-token: write
   attestations: write
@@ -153,37 +154,50 @@ jobs:
               >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  verify:
-    name: Verify release
-    needs: resolve
-    if: ${{ needs.resolve.outputs.should_release == 'true' }}
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.resolve.outputs.target_sha }}
-      - name: Select latest Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app
-      - name: Test Swift package
-        run: swift test
-      - name: Install xcbeautify
-        run: brew install xcbeautify
-      - name: Test app
+      # The tests already ran on this commit when it reached main, so the release reuses that
+      # result instead of running them again. Commits that CI skips (site, docs, Markdown, the
+      # paths-ignore list in ci.yml) inherit the result of the newest commit before them.
+      - name: Require CI to have passed
+        if: ${{ steps.release.outputs.should_release == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ steps.target.outputs.target_sha }}
         run: |
-          set -o pipefail
-          xcodebuild \
-            -project SoloDisplay.xcodeproj \
-            -scheme SoloDisplay \
-            -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' \
-            -derivedDataPath DerivedData \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            test -only-testing:SoloDisplayTests | xcbeautify
-        shell: bash
+          set -euo pipefail
+          ci_run() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$1&per_page=1" \
+              --jq '.workflow_runs[0] | select(.) | "\(.id) \(.status) \(.conclusion)"'
+          }
+          for sha in $(git rev-list --first-parent -n 100 "$TARGET_SHA"); do
+            run=$(ci_run "$sha")
+            if [[ -z "$run" ]]; then
+              if git diff --quiet "$sha^" "$sha" -- . \
+                ':(exclude)site' ':(exclude)docs' ':(exclude,glob)**/*.md'; then
+                continue
+              fi
+              echo "CI never ran on $sha. Run the CI workflow on main, then release again." >&2
+              exit 1
+            fi
+            read -r id status conclusion <<< "$run"
+            if [[ "$status" != completed ]]; then
+              echo "Waiting for CI run $id on $sha"
+              gh run watch "$id" --repo "$GITHUB_REPOSITORY" --interval 20 > /dev/null || true
+              read -r id status conclusion <<< "$(ci_run "$sha")"
+            fi
+            if [[ "$conclusion" == success ]]; then
+              echo "CI passed on $sha: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+              exit 0
+            fi
+            echo "CI run $id on $sha ended as $conclusion; the release needs it to pass." >&2
+            exit 1
+          done
+          echo "No CI run found in the last 100 commits of main." >&2
+          exit 1
 
   release:
     name: Sign and publish
-    needs: [resolve, verify]
+    needs: resolve
+    if: ${{ needs.resolve.outputs.should_release == 'true' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
