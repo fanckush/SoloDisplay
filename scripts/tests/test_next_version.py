@@ -35,7 +35,7 @@ class AnalysisTests(unittest.TestCase):
         self.assert_bump("minor", "feat(menu): add control")
         self.assert_bump("patch", "fix: restore panel")
         self.assert_bump("patch", "perf: reduce polling")
-        self.assert_bump("none", "docs: explain recovery", "chore: update tooling")
+        self.assert_bump("none", "docs: explain recovery", "chore: update tooling", "refactor: split lanes")
 
     def test_highest_bump_wins(self) -> None:
         self.assert_bump("minor", "fix: one", "feat: two", "perf: three")

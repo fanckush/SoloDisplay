@@ -107,7 +107,7 @@ Version changes follow Conventional Commits:
 | --- | --- |
 | `fix:` or `perf:` | Patch |
 | `feat:` | Minor |
-| `docs:` or `chore:` | None by themselves |
+| `docs:`, `chore:`, or `refactor:` | None by themselves |
 | A `!` suffix or `BREAKING CHANGE:` footer | Minor before 1.0; major afterward |
 
 Scopes such as `feat(menu):` are supported. Unknown subjects do not affect the
@@ -119,7 +119,7 @@ truth; the workflow does not commit generated version or changelog files.
 
 [git-cliff](https://git-cliff.org) builds the notes from the same commits, using
 `cliff.toml`. `feat:`, `fix:`, and `perf:` commits are listed under Features, Bug
-Fixes, and Performance; `docs:`, `chore:`, merge, and unconventional commits are
+Fixes, and Performance; `docs:`, `chore:`, `refactor:`, merge, and unconventional commits are
 left out. The release workflow writes the notes for the new version into the
 GitHub Release body.
 

@@ -13,7 +13,7 @@ from typing import Iterable
 
 STABLE_TAG = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 SUBJECT = re.compile(
-    r"^(?P<type>feat|fix|docs|chore|perf)(?:\([^()\r\n]+\))?(?P<breaking>!)?:\s+\S"
+    r"^(?P<type>feat|fix|docs|chore|perf|refactor)(?:\([^()\r\n]+\))?(?P<breaking>!)?:\s+\S"
 )
 BREAKING_FOOTER = re.compile(r"^BREAKING(?: CHANGE|-CHANGE):\s*\S", re.MULTILINE)
 

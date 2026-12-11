@@ -21,8 +21,8 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          if [[ ! "$PR_TITLE" =~ ^(feat|fix|docs|chore|perf)(\([^()]+\))?!?:[[:space:]]+[^[:space:]].*$ ]]; then
-            echo "PR titles must use feat:, fix:, docs:, chore:, or perf:."
+          if [[ ! "$PR_TITLE" =~ ^(feat|fix|docs|chore|perf|refactor)(\([^()]+\))?!?:[[:space:]]+[^[:space:]].*$ ]]; then
+            echo "PR titles must use feat:, fix:, docs:, chore:, perf:, or refactor:."
             echo "Optional scopes and breaking markers are supported, for example feat(menu)!: redesign controls."
             exit 1
           fi
