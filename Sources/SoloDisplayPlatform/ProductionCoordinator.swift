@@ -258,6 +258,18 @@ public final class ProductionCoordinator {
     observe()
   }
 
+  /// What macOS reported about the displays, which always arrives before a reading of the result.
+  public func displaysDidChange(_ events: [DisplayChangeEvent], dropped: Int) {
+    // A lost report could have been the one that finished a reconfiguration, so assume it did not.
+    let inProgress = dropped > 0 || events.last?.beginsConfiguration == true
+    let removed = events.filter(\.removesDisplay).map(\.displayID)
+    if !removed.isEmpty {
+      send(.displaysRemoved(removed))
+    }
+    send(.displayReconfigured(inProgress: inProgress))
+    platformDidChange()
+  }
+
   /// Monitors a previous run left turned off. Only this boot and login can name them: a restart
   /// or a new login has already given them back, and an ID from another one names nothing here.
   public nonisolated static func resolveSuppression(

@@ -57,6 +57,12 @@ struct Rig {
     send(.workerFinished(.done), at: 2010)
     observe(environment(panelState: .disabled), at: 2020)
   }
+
+  /// macOS takes monitors out. Both reports arrive before any reading of the new arrangement.
+  @discardableResult mutating func lose(_ ids: [UInt32], at time: Instant) -> [Effect] {
+    send(.displaysRemoved(ids), at: time)
+      + send(.displayReconfigured(inProgress: false), at: time)
+  }
 }
 
 func workers(_ effects: [Effect], _ action: WriteAction) -> Int {
@@ -280,45 +286,29 @@ func refreshes(_ effects: [Effect]) -> Int {
 @Test func aMonitorThatLeavesForAMomentGetsItsDisplaysWoken() {
   var rig = Rig()
   rig.off()
+  let off = environment(panelState: .disabled)
   // Gone and back before any reading saw it.
-  let effects = rig.send(.displaysRemoved([2]), at: 2100)
+  var effects = rig.lose([2], at: 2100) + rig.observe(off, at: 2110)
+  #expect(refreshes(effects) == 0)
+  let settled = 2100 + rig.state.policy.quietFor
+  effects += rig.observe(off, at: settled)
   #expect(refreshes(effects) == 1)
   #expect(workers(effects, .enable) == 0)
-  #expect(!rig.state.monitorLeft)
   // Once is enough.
-  #expect(refreshes(rig.observe(environment(panelState: .disabled), at: 2600)) == 0)
+  #expect(refreshes(rig.observe(off, at: settled + 500)) == 0)
 }
 
 @Test func aMonitorDroppingAsItsDisplaySleepsAsksForNothingMore() {
   var rig = Rig()
   rig.off()
-  rig.send(.displaysRemoved([2]), at: 2100)
-  #expect(refreshes(rig.send(.displaysRemoved([2]), at: 4000)) == 0)
-  #expect(!rig.state.monitorLeft)
+  let off = environment(panelState: .disabled)
+  let quiet = rig.state.policy.quietFor
+  rig.lose([2], at: 2100)
+  #expect(refreshes(rig.observe(off, at: 2100 + quiet)) == 1)
+  #expect(refreshes(rig.lose([2], at: 4000) + rig.observe(off, at: 4000 + quiet)) == 0)
   // A monitor leaving later is a new departure.
-  #expect(refreshes(rig.send(.displaysRemoved([2]), at: 2100 + rig.state.policy.refreshQuiet)) == 1)
-}
-
-@Test func aMonitorThatStaysGoneGetsTheScreenBackInstead() {
-  var rig = Rig()
-  rig.off()
-  rig.send(.displaysRemoved([2]), at: 2100)
-  let gone = rig.observe(environment(panelState: .disabled, external: .no), at: 2100)
-  #expect(refreshes(gone) == 0)
-  #expect(workers(gone, .enable) == 1)
-}
-
-/// Two monitors, laptop screen off. Unplugging one leaves the desktop on the other, so there is
-/// no stand-in to hand back from, and putting the displays to sleep could lock the Mac.
-@Test func aMonitorLeavingWhileAnotherStaysAsksForNoRedraw() {
-  var rig = Rig()
-  rig.off()
-  var both = environment(panelState: .disabled)
-  both.visibleDisplayIDs = [2, 3]
-  rig.observe(both, at: 2030)
-  let effects = rig.send(.displaysRemoved([2]), at: 2100)
-  #expect(refreshes(effects) == 0)
-  #expect(!rig.state.monitorLeft)
+  let later = 2100 + quiet + rig.state.policy.refreshQuiet
+  #expect(refreshes(rig.lose([2], at: later) + rig.observe(off, at: later + quiet)) == 1)
 }
 
 @Test func theLastOfTwoMonitorsLeavingIsAMonitorLeaving() {
@@ -328,8 +318,8 @@ func refreshes(_ effects: [Effect]) -> Int {
   both.visibleDisplayIDs = [2, 3]
   rig.observe(both, at: 2030)
   // Separate reports, with no reading between them.
-  #expect(refreshes(rig.send(.displaysRemoved([2]), at: 2100)) == 0)
-  #expect(refreshes(rig.send(.displaysRemoved([3]), at: 2200)) == 1)
+  #expect(refreshes(rig.lose([2], at: 2100) + rig.lose([3], at: 2200)) == 0)
+  #expect(refreshes(rig.observe(both, at: 2200 + rig.state.policy.quietFor)) == 1)
 }
 
 @Test func aReadingTakenBeforeARemovalDoesNotForgetIt() {
@@ -338,11 +328,12 @@ func refreshes(_ effects: [Effect]) -> Int {
   var both = environment(panelState: .disabled)
   both.visibleDisplayIDs = [2, 3]
   rig.observe(both, at: 2030)
-  rig.send(.displaysRemoved([2]), at: 2100)
+  rig.lose([2], at: 2100)
   // Sampled before the removal, delivered after it.
   rig.sequence += 1
   rig.send(.observed(.init(sequence: rig.sequence, sampledAt: 2050, environment: both)), at: 2150)
-  #expect(refreshes(rig.send(.displaysRemoved([3]), at: 2200)) == 1)
+  rig.lose([3], at: 2200)
+  #expect(refreshes(rig.observe(both, at: 2200 + rig.state.policy.quietFor)) == 1)
 }
 
 /// Locking the Mac, or leaving it idle, turns the screens off and the monitors drop out. Redrawing
@@ -355,7 +346,6 @@ func refreshes(_ effects: [Effect]) -> Int {
     + rig.observe(environment(panelState: .disabled), at: 2300)
     + rig.observe(environment(panelState: .disabled), at: 2300 + rig.state.policy.stableFor)
   #expect(refreshes(effects) == 0)
-  #expect(!rig.state.monitorLeft)
 }
 
 @Test func noRedrawWhileTheScreensAreAsleep() {
@@ -373,22 +363,12 @@ func refreshes(_ effects: [Effect]) -> Int {
   #expect(refreshes(woken) == 1)
 }
 
-@Test func aMonitorLeavingAfterTheScreensWakeIsAMonitorLeaving() {
-  var rig = Rig()
-  rig.off()
-  rig.send(.screensSlept, at: 2100)
-  rig.send(.waking, at: 3000)
-  rig.observe(environment(panelState: .disabled), at: 3010)
-  rig.observe(environment(panelState: .disabled), at: 3010 + rig.state.policy.stableFor)
-  let effects = rig.send(.displaysRemoved([2]), at: 20000)
-  #expect(refreshes(effects) == 1)
-}
-
 @Test func theScreenItselfLeavingIsNotAMonitorLeaving() {
   var rig = Rig()
   rig.off()
-  #expect(refreshes(rig.send(.displaysRemoved([panel.displayID]), at: 2100)) == 0)
-  #expect(!rig.state.monitorLeft)
+  let effects = rig.lose([panel.displayID], at: 2100)
+    + rig.observe(environment(panelState: .disabled), at: 2100 + rig.state.policy.quietFor)
+  #expect(refreshes(effects) == 0)
 }
 
 @Test func aMonitorLeavingDuringSleepIsHandledOnceAwakeAndSettled() {

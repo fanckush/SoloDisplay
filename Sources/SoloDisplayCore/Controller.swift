@@ -706,11 +706,16 @@ private extension Controller {
   /// With the screen off, a monitor leaving leaves macOS with no display, so it lays the desktop
   /// on a stand-in until one returns. Handing it back can leave the monitor showing only the
   /// cursor. Putting the displays to sleep and waking them makes it draw the desktop again;
-  /// turning the laptop screen on and off does not. Done once the monitor is back and settled.
+  /// turning the laptop screen on and off does not. Done once the monitor is back and settled,
+  /// going by a reading taken since it left: an older one still has it connected, and sleeping the
+  /// displays for a monitor that was unplugged locks the Mac.
   static func refreshDisplays(_ state: inout ControllerState, effects: inout [Effect],
                               at now: Instant) {
     guard state.monitorLeft, !state.screensAsleep, state.worker == nil,
-          let environment = state.observation?.environment, environment.visibilityExpected,
+          let sample = state.observation,
+          // Strictly: a reading from the same millisecond may have started before the removal.
+          state.removedAt.values.allSatisfy({ $0 < sample.sampledAt }),
+          case let environment = sample.environment, environment.visibilityExpected,
           environment.panelState == .disabled, environment.nativeExternalAvailable == .yes,
           isSettled(state, at: now)
     else { return }
