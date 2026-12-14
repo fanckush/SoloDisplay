@@ -125,16 +125,20 @@ final class Desk {
 
   private var displays: [DisplayReading] {
     let present = screensAsleep && sleepingMonitors != .stay ? [] : monitors.sorted()
-    return (laptopScreenOn ? [1] : []).map { display($0, builtIn: true) }
+    let real = (laptopScreenOn ? [1] : []).map { display($0, builtIn: true) }
       + present.map { display($0, builtIn: false) }
+    // macOS is never without a display: it lays the desktop on a stand-in that is no real output.
+    return real.isEmpty ? [display(100, builtIn: false, transport: .unclassified)] : real
   }
 
-  private func display(_ id: UInt32, builtIn: Bool) -> DisplayReading {
+  private func display(
+    _ id: UInt32, builtIn: Bool, transport: DisplayTransport = .native
+  ) -> DisplayReading {
     .init(
       id: id, uuid: "display-\(id)", uuidResolvedID: id, builtIn: builtIn, active: true,
       online: true, asleep: screensAsleep, mirrored: false, mirrorSourceID: nil, width: 1920,
       height: 1080, originX: 0, originY: 0, modeAvailable: true,
-      transport: DisplayTransport.native.rawValue
+      transport: transport.rawValue
     )
   }
 

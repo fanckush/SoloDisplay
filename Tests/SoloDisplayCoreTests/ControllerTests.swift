@@ -250,6 +250,29 @@ func anUncertainMonitorNeverStartsATurnOff(_ fact: Fact) {
   #expect(workers(awake, .enable) == 1)
 }
 
+/// Background wakes let attempts through that cannot land, so the wait they built up says nothing
+/// about the screens someone has just woken.
+@Test func aWakeForgetsTheMissesFromBeforeIt() {
+  var rig = Rig()
+  rig.off()
+  let alone = environment(panelState: .disabled, external: .no)
+  var now: Instant = 2100
+  rig.observe(alone, at: now)
+  for _ in rig.state.policy.retryDelays {
+    rig.send(.workerFinished(.refused), at: now)
+    now += rig.state.policy.effectCap
+    rig.observe(alone, at: now)
+    #expect(rig.state.worker == nil)
+    if rig.state.failures < rig.state.policy.retryDelays.count {
+      now = rig.state.retryAt ?? now
+      rig.observe(alone, at: now)
+    }
+  }
+  #expect(workers(rig.observe(alone, at: now + 1000), .enable) == 0)
+  rig.send(.waking, at: now + 2000)
+  #expect(workers(rig.observe(alone, at: now + 2010), .enable) == 1)
+}
+
 /// A monitor that stays dark after a wake still reads as asleep and present, so nothing would
 /// ever put the screen back. The grace gives a slow monitor its chance first.
 @Test func aWakeThatLeavesNothingLitPutsTheScreenBack() {
@@ -532,6 +555,41 @@ func refreshes(_ effects: [Effect]) -> Int {
   #expect(delays == [1, 2, 5, 10, 30, 30, 30, 30])
   #expect(delays == delays.sorted())
   #expect(GuardianPolicy.restoreDelay(afterMisses: 0) == 1)
+}
+
+@Test func restoresWaitLongerWhileTheyKeepMissing() {
+  var watch = GuardianWatch()
+  let started = [100, 100.9, 101, 102.9].map { watch.startRestore(at: $0) }
+  #expect(started == [true, false, true, false])
+  watch.restored()
+  let again = watch.startRestore(at: 102.9)
+  #expect(again)
+}
+
+/// A notification woke the Mac and it went back to sleep without saying so. The guardian went on
+/// trying in the dark, and the wake someone was there for looked like nothing new.
+@Test func aWakeLetsTheGuardianRestoreAtOnceEvenIfTheSleepWasNeverAnnounced() {
+  var watch = GuardianWatch()
+  let alone = environment(panelState: .disabled, external: .no)
+  var news = [watch.sleepChanged(asleep: true)]
+  #expect(watch.asleep)
+  news.append(watch.sleepChanged(asleep: false))
+  #expect(!watch.asleep)
+  var now = 100.0
+  for misses in 1 ... GuardianPolicy.restoreDelays.count {
+    let started = watch.startRestore(at: now)
+    #expect(started)
+    now += GuardianPolicy.restoreDelay(afterMisses: misses)
+  }
+  _ = GuardianPolicy.decide(alone, appAlive: true, streaks: &watch.streaks)
+  let beforeWake = watch.startRestore(at: now - 20)
+  #expect(!beforeWake)
+  news.append(watch.sleepChanged(asleep: false))
+  #expect(news == [true, true, false])
+  // Readings from before the wake do not count towards acting after it.
+  #expect(GuardianPolicy.decide(alone, appAlive: true, streaks: &watch.streaks) == .wait)
+  let afterWake = watch.startRestore(at: now - 20)
+  #expect(afterWake)
 }
 
 @Test func theGuardianRestoresOnlyOnceDangerHolds() {

@@ -85,6 +85,26 @@ struct DeskTests {
     #expect(desk.redraws.isEmpty)
   }
 
+  /// With the monitor gone, every attempt to turn the laptop screen on is refused while the
+  /// screens are asleep, and each one made the next wait longer. Whoever woke the Mac then sat in
+  /// front of a black screen until that wait ran out, and restarted it.
+  @Test(arguments: Desk.SleepingMonitors.allCases, [300, 10000, 60000, 300_000] as [Instant])
+  func wakingAfterUnpluggingAsleepBringsTheLaptopScreenBack(
+    asleep: Desk.SleepingMonitors, goneFor: Instant
+  ) {
+    let desk = Desk(monitors: [5])
+    desk.sleepingMonitors = asleep
+    desk.sleepScreens()
+    desk.wait(3000)
+    desk.unplug(5)
+    desk.wait(goneFor)
+    #expect(!desk.laptopScreenOn)
+    desk.wakeScreens()
+    desk.wait(6000)
+    #expect(desk.laptopScreenOn)
+    #expect(desk.redraws.isEmpty)
+  }
+
   // MARK: - Every order and timing
 
   enum Move: CaseIterable {

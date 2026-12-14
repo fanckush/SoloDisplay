@@ -54,6 +54,8 @@ arguments, and a child role is accepted only with inherited pipes on its standar
   per-login `guardian` lock, and replies `ready`. Once a second it takes a reading and applies
   `GuardianPolicy`: restore at once if the app is gone, restore after two readings in a row that
   show the screen off with no usable monitor, and exit once the app is gone and the screen is on.
+  Restores that keep missing wait longer each time. A wake ends that wait, here and in the app,
+  because nothing can be restored while every screen is asleep.
   `release` from the app means nothing is owed and it exits. It never signals the app.
 - **Display worker** (`--solodisplay-worker`). Makes exactly one change for its parent. It reads a
   request, rechecks it against a fresh reading, calls the private API with session scope so the

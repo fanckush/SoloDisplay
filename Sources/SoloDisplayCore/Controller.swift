@@ -664,6 +664,11 @@ private extension Controller {
     state.monitors.removeAll()
     // Timed from the first signal: a second one must not push the deadline back.
     state.wokeAt = event == .waking ? state.wokeAt ?? now : nil
+    // Attempts made while the screens were asleep could not land. Their wait must not keep someone
+    // who has just woken the Mac in front of a black screen.
+    if event == .waking {
+      clearBackoff(&state)
+    }
     if var sample = state.observation {
       sample.environment.power = event == .willSleep ? .sleeping : .waking
       state.observation = sample

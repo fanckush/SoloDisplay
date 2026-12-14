@@ -75,3 +75,44 @@ public enum GuardianPolicy {
     }
   }
 }
+
+/// What the guardian carries from one reading to the next: whether the Mac is asleep, what it has
+/// seen in a row, and how long its next restore has to wait.
+public struct GuardianWatch: Equatable, Sendable {
+  /// Between going to sleep and a real wake. Maintenance wakes in between run the guardian with
+  /// every screen dark, where nothing can be seen and the display calls can hang.
+  public private(set) var asleep = false
+  public var streaks = GuardianPolicy.Streaks()
+  /// Restores in a row that still left one owed, and the uptime before which the next may not
+  /// start.
+  private var misses = 0
+  private var restoreNotBefore: Double = 0
+
+  public init() {}
+
+  /// Returns whether this is news. A wake starts everything over even when it is not: macOS does
+  /// not always announce the sleep before it, and the restores refused in the meantime must not
+  /// hold back the one that can land.
+  public mutating func sleepChanged(asleep: Bool) -> Bool {
+    let changed = asleep != self.asleep
+    if changed || !asleep {
+      self = .init()
+      self.asleep = asleep
+    }
+    return changed
+  }
+
+  /// Whether a restore may start now. One that may counts as a miss until `restored`.
+  public mutating func startRestore(at now: Double) -> Bool {
+    guard now >= restoreNotBefore else { return false }
+    misses += 1
+    restoreNotBefore = now + GuardianPolicy.restoreDelay(afterMisses: misses)
+    return true
+  }
+
+  /// A reading no longer asks for a restore.
+  public mutating func restored() {
+    misses = 0
+    restoreNotBefore = 0
+  }
+}
