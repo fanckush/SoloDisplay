@@ -23,6 +23,10 @@ public struct DisplayReading: Codable, Equatable, Sendable {
   /// CoreGraphics does not by itself prove a physical, native wired transport.
   public var transport: String = "unclassified"
 
+  public var isWiredMonitor: Bool {
+    DisplayTransport(rawValue: transport)?.isWiredMonitor == true
+  }
+
   public var usableExternalCandidate: Bool {
     !builtIn && active && online && !asleep && !mirrored
       && modeAvailable && width > 0 && height > 0

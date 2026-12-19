@@ -214,7 +214,7 @@ nonisolated enum DisplayWorker {
   private static func switchMode(
     _ request: DisplayWorkerRequest.ModeRequest, target: PanelTarget
   ) throws {
-    try checkModeTarget(target, against: DisplayObserver.read())
+    try checkModeTarget(target, sharpening: request.scale == 2, against: DisplayObserver.read())
     let api = PrivateDisplayAPI()
     let id = target.displayID
     guard let current = DisplayModeCatalog.current(id),
@@ -277,11 +277,15 @@ nonisolated enum DisplayWorker {
 
   /// Only a monitor that is on, is the one named, and is not part of a mirror. A mode change
   /// keeps every screen lit, so unlike turning one off it needs no other screen to be left.
-  static func checkModeTarget(_ target: PanelTarget, against reading: PlatformReading) throws {
+  /// Hidden modes are only ever tried on the Mac's own outputs. Going back to plain always may.
+  static func checkModeTarget(
+    _ target: PanelTarget, sharpening: Bool, against reading: PlatformReading
+  ) throws {
     guard reading.enumerationError == nil, reading.foregroundSession == .yes,
           let current = reading.displays.first(where: { $0.id == target.displayID }),
           !current.builtIn, current.uuid == target.displayUUID, current.active, current.online,
           !current.asleep, !current.mirrored,
+          !sharpening || current.transport == DisplayTransport.native.rawValue,
           !reading.displays.contains(where: { $0.mirrorSourceID == target.displayID })
     else { throw DisplayWorkerError.refused }
   }

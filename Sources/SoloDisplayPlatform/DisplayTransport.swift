@@ -2,10 +2,16 @@ import CoreGraphics
 import Foundation
 import IOKit
 
-/// How a display reaches this Mac. Only `native` authorizes turning the internal panel off.
-/// `unclassified` is the default and is never treated as a quiet yes.
+/// How a display reaches this Mac. Only `native` and `displayLink` authorize turning the internal
+/// panel off. `unclassified` is the default and is never treated as a quiet yes.
 public enum DisplayTransport: String, Codable, Equatable, Sendable {
-  case native, virtual, unclassified
+  case native, displayLink, virtual, unclassified
+
+  /// A physical monitor on a cable, whoever draws it. Nothing more: DDC and mode changes work on
+  /// `native` alone.
+  public var isWiredMonitor: Bool {
+    self == .native || self == .displayLink
+  }
 }
 
 /// How confidently a CoreGraphics display was tied to an IOKit display service.
@@ -27,6 +33,9 @@ public struct TransportEvidence: Codable, Equatable, Sendable {
   public var providerChain: [String]
   /// Registry entry names for the same chain. The SoC display controllers are named `disp*`.
   public var providerNames: [String]
+  /// Whether a DisplayLink dock or adapter is on USB right now. Only looked up for an external
+  /// display with no display service, and nil otherwise.
+  public var displayLinkHardware: Bool?
 
   public var transport: DisplayTransport {
     DisplayTransportClassifier.classify(self)
@@ -36,6 +45,8 @@ public struct TransportEvidence: Codable, Equatable, Sendable {
 public enum DisplayTransportClassifier {
   /// Vendor identifier meaning "unknown" in IOGraphics. Software displays commonly report it.
   static let unknownVendor: UInt32 = 0x756E_6B6E
+  /// The USB vendor every DisplayLink chip reports, whichever brand is on the dock.
+  static let displayLinkUSBVendor = 0x17E9
   /// The service classes that publish display identity. Which one a Mac uses follows its chip,
   /// not its macOS version: `AppleCLCD2` on earlier Apple Silicon, `IOMobileFramebufferShim` on
   /// later ones. Neither descends from the other, so both names have to be recognised.
@@ -49,8 +60,11 @@ public enum DisplayTransportClassifier {
 
   /// Native means: correlated to a display service that hangs off the SoC display pipeline.
   /// A DisplayLink, wireless, or virtual display is not published through that pipeline, so it
-  /// cannot reach this verdict. Nothing here is inferred from a display's name or its flags.
+  /// cannot reach this verdict. Nothing here is inferred from a display's name.
   public static func classify(_ evidence: TransportEvidence) -> DisplayTransport {
+    if isDisplayLink(evidence) {
+      return .displayLink
+    }
     guard evidence.match == .vendorModelSerial || evidence.match == .vendorModel
     else { return .unclassified }
     let controllerIndex = evidence.providerChain.firstIndex(of: displayControllerClass)
@@ -66,6 +80,16 @@ public enum DisplayTransportClassifier {
     return .unclassified
   }
 
+  /// macOS does not say which software draws a display, so with the hardware there, any screen
+  /// without a display service is taken for a DisplayLink monitor. That can let an iPad beside the
+  /// dock through, which is still a screen to look at. The stand-in macOS lays the desktop on when
+  /// it has no display is not, and the dock can outlive its monitors, so that one is kept out by
+  /// the vendor it reports. A vendor of zero is only a monitor whose identity was not passed on.
+  private static func isDisplayLink(_ evidence: TransportEvidence) -> Bool {
+    evidence.displayLinkHardware == true && !evidence.builtIn && evidence.match == .none
+      && evidence.vendor != unknownVendor && evidence.vendor != UInt32.max
+  }
+
   /// Correlates CoreGraphics displays to IOKit display services and records what it found.
   public static func evidence(for displays: [(id: UInt32, builtIn: Bool)]) -> [TransportEvidence] {
     let services = displayServices()
@@ -77,6 +101,9 @@ public enum DisplayTransportClassifier {
       displays: zip(identities, displays).map { ($0, $1.builtIn) },
       services: services.map { .init(vendor: $0.vendor, model: $0.model, serial: $0.serial) }
     )
+    let unlinked = displays.indices.filter { found[$0] == nil && !displays[$0].builtIn }
+    let displayLinkHardware = unlinked
+      .isEmpty ? nil : usbDevicePresent(vendor: displayLinkUSBVendor)
     return displays.indices.map { index in
       let display = displays[index]
       let identity = identities[index]
@@ -86,9 +113,21 @@ public enum DisplayTransportClassifier {
         model: identity.model, serial: identity.serial, unit: CGDisplayUnitNumber(display.id),
         match: found[index]?.match ?? .none,
         providerChain: service?.providerChain ?? [],
-        providerNames: service?.providerNames ?? []
+        providerNames: service?.providerNames ?? [],
+        displayLinkHardware: unlinked.contains(index) ? displayLinkHardware : nil
       )
     }
+  }
+
+  /// Read from the I/O registry, which sends nothing to the device.
+  static func usbDevicePresent(vendor: Int) -> Bool {
+    let matching = [
+      kIOProviderClassKey: "IOUSBHostDevice", kIOPropertyMatchKey: ["idVendor": vendor]
+    ] as [String: Any]
+    let service = IOServiceGetMatchingService(kIOMainPortDefault, matching as CFDictionary)
+    guard service != 0 else { return false }
+    IOObjectRelease(service)
+    return true
   }
 
   struct Identity: Equatable {

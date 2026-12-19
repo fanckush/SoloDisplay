@@ -207,18 +207,43 @@ struct DisplayWorkerTests {
     )
     // Unlike turning one off, a mode change keeps the screen lit, so it may be the only one.
     #expect(throws: Never.self) {
-      try DisplayWorker.checkModeTarget(monitor, against: reading(panelPresent: false))
+      try DisplayWorker.checkModeTarget(
+        monitor,
+        sharpening: true,
+        against: reading(panelPresent: false)
+      )
     }
     var impostor = monitor
     impostor.displayUUID = "someone-else"
     #expect(throws: DisplayWorkerError.refused) {
-      try DisplayWorker.checkModeTarget(impostor, against: reading())
+      try DisplayWorker.checkModeTarget(impostor, sharpening: true, against: reading())
     }
     #expect(throws: DisplayWorkerError.refused) {
-      try DisplayWorker.checkModeTarget(panel, against: reading())
+      try DisplayWorker.checkModeTarget(panel, sharpening: true, against: reading())
     }
     #expect(throws: DisplayWorkerError.refused) {
-      try DisplayWorker.checkModeTarget(monitor, against: reading(panelMirrors: 5))
+      try DisplayWorker.checkModeTarget(
+        monitor,
+        sharpening: true,
+        against: reading(panelMirrors: 5)
+      )
+    }
+  }
+
+  @Test func hiddenModesAreOnlyTriedOnTheMacsOwnOutputs() throws {
+    let monitor = PanelTarget(
+      displayID: 5, displayUUID: "external", bootID: "boot", loginID: 42, kind: .external
+    )
+    for transport in [DisplayTransport.displayLink, .virtual, .unclassified] {
+      var elsewhere = try reading(panelPresent: false)
+      elsewhere.displays[0].transport = transport.rawValue
+      #expect(throws: DisplayWorkerError.refused) {
+        try DisplayWorker.checkModeTarget(monitor, sharpening: true, against: elsewhere)
+      }
+      // Putting the plain mode back is never held up by what the screen is.
+      #expect(throws: Never.self) {
+        try DisplayWorker.checkModeTarget(monitor, sharpening: false, against: elsewhere)
+      }
     }
   }
 

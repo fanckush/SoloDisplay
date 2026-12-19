@@ -92,6 +92,52 @@ struct DisplayTransportTests {
     #expect(noService.transport == .unclassified)
   }
 
+  /// Reasoned from issue #26, not captured: no one has sent a reading from a DisplayLink dock yet.
+  private var displayLinkMonitor: TransportEvidence {
+    TransportEvidence(
+      displayID: 7, builtIn: false, vendor: 4268, model: 17020, serial: 1, unit: 5, match: .none,
+      providerChain: [], providerNames: [], displayLinkHardware: true
+    )
+  }
+
+  @Test func aMonitorWithNoServiceIsDisplayLinkOnlyWithItsHardware() {
+    #expect(displayLinkMonitor.transport == .displayLink)
+    for missing in [false, nil] {
+      var without = displayLinkMonitor
+      without.displayLinkHardware = missing
+      #expect(without.transport == .unclassified)
+    }
+    // DisplayLink may not pass on who made the monitor.
+    var blank = displayLinkMonitor
+    blank.vendor = 0
+    blank.model = 0
+    blank.serial = 0
+    #expect(blank.transport == .displayLink)
+  }
+
+  /// The dock stays on USB when its monitor is unplugged or DisplayLink Manager quits, and macOS
+  /// then lays the desktop on a stand-in. Counting it would leave the person with no screen.
+  @Test func theStandInIsNeverAMonitorEvenWithADockAttached() {
+    for vendor in [DisplayTransportClassifier.unknownVendor, .max] {
+      var standIn = displayLinkMonitor
+      standIn.vendor = vendor
+      #expect(!standIn.transport.isWiredMonitor)
+    }
+  }
+
+  @Test func aDockChangesNothingForThePanelOrANativeMonitor() {
+    var panel = displayLinkMonitor
+    panel.builtIn = true
+    #expect(panel.transport == .unclassified)
+    var native = capturedExternal
+    native.displayLinkHardware = true
+    #expect(native.transport == .native)
+  }
+
+  @Test func aDisplayLinkMonitorHasNoDDCController() {
+    #expect(IOAVServiceDDC.controllers(in: [displayLinkMonitor]).isEmpty)
+  }
+
   @Test func aMonitorMacOSCouldNotIdentifyIsLinkedToTheOnlyPortLeft() {
     let found = DisplayTransportClassifier.links(
       displays: [(internalDisplay, true), (blankMonitor, false)],

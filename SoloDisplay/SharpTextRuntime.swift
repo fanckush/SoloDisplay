@@ -105,7 +105,8 @@ final class SharpTextRuntime {
       schedule()
       return
     }
-    for display in lit {
+    // Only the Mac's own outputs: not DisplayLink, an iPad or AirPlay.
+    for display in lit where display.transport == DisplayTransport.native.rawValue {
       guard let target = target(display, reading),
             let current = DisplayModeCatalog.current(display.id)
       else { continue }

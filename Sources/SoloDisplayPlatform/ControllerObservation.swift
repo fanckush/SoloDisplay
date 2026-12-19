@@ -137,7 +137,8 @@ public enum ControllerObservation {
   }
 
   /// Transport classification is the sole authority here. An active flag, a display name, and
-  /// an operator's attestation in a lab are none of them evidence of a native wired output.
+  /// an operator's attestation in a lab are none of them evidence of a wired monitor. A DisplayLink
+  /// monitor counts like a native one: what matters here is that there is a screen to look at.
   static func nativeExternal(_ reading: PlatformReading, reliable: Bool,
                              maintainingSuppression: Bool = false) -> Fact {
     guard reliable else { return .unknown }
@@ -146,9 +147,7 @@ public enum ControllerObservation {
     if externals.contains(where: { $0.transport == DisplayTransport.unclassified.rawValue }) {
       return .unknown
     }
-    guard externals.allSatisfy({ $0.transport == DisplayTransport.native.rawValue }) else {
-      return .no
-    }
+    guard externals.allSatisfy(\.isWiredMonitor) else { return .no }
     // A mirror source is never a "usable candidate" because it is itself mirrored, so it is
     // accepted separately. Display sleep leaves a monitor online and connected, and system-wide
     // display sleep is not a reason to put a suppressed panel back, so asleep is not excluded

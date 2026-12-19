@@ -49,6 +49,19 @@ private func external(
   )
 }
 
+@Test func aDisplayLinkMonitorCountsAloneOrBesideANativeOne() {
+  var reading = snapshot()
+  reading.displays.append(external(transport: .displayLink))
+  #expect(ControllerObservation.environment(reading, power: .awake).nativeExternalAvailable == .yes)
+  reading.displays.append(external(id: 6, transport: .native))
+  #expect(ControllerObservation.environment(reading, power: .awake).nativeExternalAvailable == .yes)
+  // It vouches for itself only, not for a screen nobody can identify.
+  reading.displays.append(external(id: 7, transport: .unclassified))
+  #expect(
+    ControllerObservation.environment(reading, power: .awake).nativeExternalAvailable == .unknown
+  )
+}
+
 @Test func anInternalFollowerOfOnePresentSourceIsASupportedMirror() {
   var reading = snapshot()
   reading.displays[0].mirrored = true

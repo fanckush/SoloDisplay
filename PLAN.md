@@ -77,7 +77,7 @@ Keep the reducer free of platform calls and asynchronous work. Extend existing r
 
 ### Observation and eligibility
 
-Implement native transport classification using runtime platform evidence, with fixtures from the tested hardware. Do not classify from monitor names, active flags, or lab attestation alone. Unclassified, virtual, wireless, and DisplayLink configurations remain unavailable.
+Implement native transport classification using runtime platform evidence, with fixtures from the tested hardware. Do not classify from monitor names, active flags, or lab attestation alone. Unclassified, virtual, and wireless configurations remain unavailable. DisplayLink monitors count once their USB hardware is present (issue #26).
 
 Preserve the original evidence policy:
 
