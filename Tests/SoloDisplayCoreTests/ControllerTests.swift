@@ -371,6 +371,26 @@ func refreshes(_ effects: [Effect]) -> Int {
   #expect(refreshes(effects) == 0)
 }
 
+/// Seen on hardware on 2026-12-24: macOS put the desktop on a stand-in while the screens slept and
+/// took it out on the wake, and the screens went dark again two seconds after someone came back.
+@Test func theStandInLeavingAsTheScreensWakeAsksForNoRedraw() {
+  var rig = Rig()
+  rig.off()
+  let off = environment(panelState: .disabled)
+  rig.send(.screensSlept, at: 2100)
+  rig.lose([2], at: 2110)
+  rig.send(.waking, at: 26000)
+  let effects = rig.lose([61], at: 26100) + rig.observe(off, at: 26110)
+    + rig.observe(off, at: 26100 + rig.state.policy.stableFor)
+    + rig.observe(off, at: 26100 + rig.state.policy.settleCap)
+  #expect(refreshes(effects) == 0)
+  // A monitor leaving later is a departure like any other.
+  let later = 26000 + rig.state.policy.refreshQuiet + rig.state.policy.settleCap
+  let departed = rig.lose([2], at: later)
+    + rig.observe(off, at: later + rig.state.policy.quietFor)
+  #expect(refreshes(departed) == 1)
+}
+
 @Test func noRedrawWhileTheScreensAreAsleep() {
   var rig = Rig()
   rig.off()

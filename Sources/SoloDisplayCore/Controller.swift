@@ -654,6 +654,9 @@ public enum Controller {
 
 private extension Controller {
   static func noteSleepOrWake(_ event: Event, in state: inout ControllerState, at now: Instant) {
+    // The screens going dark and lighting up again is all a redraw does, so this was one. The
+    // stand-in macOS used meanwhile leaves just after, and is not a monitor leaving.
+    state.refreshedAt = event == .waking && state.screensAsleep ? now : state.refreshedAt
     // A full sleep is handled once awake, like any other, so it does not count as screens off.
     state.screensAsleep = false
     // No change starts until a fresh reading shows the Mac awake again.

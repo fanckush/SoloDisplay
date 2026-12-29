@@ -308,7 +308,7 @@ public struct ControllerState: Equatable, Sendable {
   /// macOS turned the screens off, as it does on a lock or after idling. Monitors drop out as
   /// they go dark, and nothing needs redrawing for that. Cleared by the next wake.
   public var screensAsleep = false
-  /// When the displays were last put to sleep and woken.
+  /// When the displays were last put to sleep and woken, by this app or by macOS.
   public var refreshedAt: Instant?
   public var policy: Policy
 
